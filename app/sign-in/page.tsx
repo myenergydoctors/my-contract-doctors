@@ -6,6 +6,7 @@ import AuthShell from "@/components/auth/AuthShell";
 import AuthProviders from "@/components/auth/AuthProviders";
 import { createClient } from "@/lib/supabase/client";
 import { safeRedirectPath } from "@/lib/security/safe-redirect";
+import TurnstileWidget, { TURNSTILE_SITE_KEY } from "@/components/security/TurnstileWidget";
 
 function SignInForm() {
   const router = useRouter();
@@ -19,15 +20,30 @@ function SignInForm() {
   const [loading, setLoading] = useState(false);
   const [magicLoading, setMagicLoading] = useState(false);
   const [magicSent, setMagicSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const captchaMissing = () => {
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setError("Please wait for the security check to finish, then try again.");
+      return true;
+    }
+    return false;
+  };
 
   const supabase = createClient();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (captchaMissing()) return;
     setLoading(true);
-    const { error: err } = await supabase.auth.signInWithPassword({ email, password });
+    const { error: err } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+      options: captchaToken ? { captchaToken } : undefined,
+    });
     setLoading(false);
+    setCaptchaReset(n => n + 1);
     if (err) {
       setError(err.message);
       return;
@@ -42,14 +58,17 @@ function SignInForm() {
       return;
     }
     setError("");
+    if (captchaMissing()) return;
     setMagicLoading(true);
     const { error: err } = await supabase.auth.signInWithOtp({
       email,
       options: {
         emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+        ...(captchaToken ? { captchaToken } : {}),
       },
     });
     setMagicLoading(false);
+    setCaptchaReset(n => n + 1);
     if (err) {
       setError(err.message);
       return;
@@ -109,6 +128,7 @@ function SignInForm() {
                 autoComplete="current-password"
               />
             </div>
+            <TurnstileWidget onToken={setCaptchaToken} resetKey={captchaReset} action="sign-in" />
             <button
               type="submit"
               disabled={loading}

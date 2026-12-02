@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, rateLimitResponse } from "@/lib/security/rate-limit";
+import { checkRateLimit, clientAddress, rateLimitResponse } from "@/lib/security/rate-limit";
+import {
+  HUMAN_PASS_COOKIE,
+  HUMAN_PASS_TTL_SECONDS,
+  signHumanPass,
+  turnstileEnforced,
+  verifyHumanPass,
+  verifyTurnstileToken,
+} from "@/lib/security/turnstile";
 
 // System prompt — keep in sync with the products + pricing on the marketing
 // site. Tokens [RECOMMEND:id] and [OFFER_PRO_ANNUAL_DISCOUNT] are parsed by
@@ -87,10 +95,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Chat is not configured (missing ANTHROPIC_API_KEY)." }, { status: 500 });
     }
 
-    const { messages, discountAlreadyOffered } = (await req.json()) as {
+    const { messages, discountAlreadyOffered, turnstileToken } = (await req.json()) as {
       messages: ChatMessage[];
       discountAlreadyOffered?: boolean;
+      turnstileToken?: string;
     };
+
+    // Bot check: a valid human-pass cookie, or a fresh Turnstile token that
+    // earns one. Each chat message spends money on the AI call.
+    const secret = process.env.TURNSTILE_SECRET_KEY;
+    let issuePass = false;
+    if (turnstileEnforced() && secret && !verifyHumanPass(req.cookies.get(HUMAN_PASS_COOKIE)?.value, secret)) {
+      if (!(await verifyTurnstileToken(turnstileToken, secret, clientAddress(req)))) {
+        return NextResponse.json({ error: "Please complete the quick security check.", needsChallenge: true }, { status: 403 });
+      }
+      issuePass = true;
+    }
 
     if (!Array.isArray(messages) || messages.length === 0 || messages.length > 20) {
       return NextResponse.json({ error: "messages array is required" }, { status: 400 });
@@ -159,7 +179,7 @@ export async function POST(req: NextRequest) {
       .replace(/\n{3,}/g, "\n\n")
       .trim();
 
-    return NextResponse.json({
+    const reply = NextResponse.json({
       message: cleaned,
       choices: choices.length > 0 ? choices : undefined,
       action: recommend
@@ -168,6 +188,16 @@ export async function POST(req: NextRequest) {
           ? { type: "offer_pro_annual_discount" }
           : null,
     });
+    if (issuePass && secret) {
+      reply.cookies.set(HUMAN_PASS_COOKIE, signHumanPass(secret), {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/api/chat",
+        maxAge: HUMAN_PASS_TTL_SECONDS,
+      });
+    }
+    return reply;
   } catch (error: unknown) {
     console.error("Chat route error:", error);
     return NextResponse.json({ error: "Chat error" }, { status: 500 });

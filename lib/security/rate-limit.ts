@@ -18,7 +18,7 @@ export type RateLimitDecision = {
   unavailable?: boolean;
 };
 
-function clientAddress(request: NextRequest): string {
+export function clientAddress(request: NextRequest): string {
   const forwarded = (
     request.headers.get("x-vercel-forwarded-for") ||
     request.headers.get("x-forwarded-for")

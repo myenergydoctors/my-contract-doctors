@@ -13,7 +13,8 @@ export function loadRoute(entry, stubs) {
     const loadedModule = { exports: {} }; cache.set(file, loadedModule);
     const source = ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
     vm.runInNewContext(source, {
-      module: loadedModule, exports: loadedModule.exports, Buffer, Blob, Request, Response, URL, console, process,
+      module: loadedModule, exports: loadedModule.exports, Buffer, Blob, Request, Response, URL, URLSearchParams, Headers, console, process,
+      fetch: (...args) => globalThis.fetch(...args), // looked up per call so tests can swap globalThis.fetch
       require(name) {
         if (name in stubs) return stubs[name];
         if (name === 'server-only') return {};

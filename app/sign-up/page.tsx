@@ -6,6 +6,7 @@ import AuthShell from "@/components/auth/AuthShell";
 import AuthProviders from "@/components/auth/AuthProviders";
 import { createClient } from "@/lib/supabase/client";
 import { safeRedirectPath } from "@/lib/security/safe-redirect";
+import TurnstileWidget, { TURNSTILE_SITE_KEY } from "@/components/security/TurnstileWidget";
 
 function SignUpForm() {
   const router = useRouter();
@@ -19,6 +20,8 @@ function SignUpForm() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   const supabase = createClient();
 
@@ -27,6 +30,10 @@ function SignUpForm() {
     setError("");
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setError("Please wait for the security check to finish, then try again.");
       return;
     }
     setLoading(true);
@@ -40,9 +47,11 @@ function SignUpForm() {
           last_name: lastName,
           business_name: business,
         },
+        ...(captchaToken ? { captchaToken } : {}),
       },
     });
     setLoading(false);
+    setCaptchaReset(n => n + 1);
     if (err) {
       setError(err.message);
       return;
@@ -113,6 +122,7 @@ function SignUpForm() {
           <input type="password" placeholder="At least 8 characters" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} autoComplete="new-password"
             className="w-full font-sans text-sm text-navy bg-white rounded-lg px-3.5 py-3 border-[1.5px] border-gray-300 outline-none focus:border-blue transition-colors placeholder:text-gray-400" />
         </div>
+        <TurnstileWidget onToken={setCaptchaToken} resetKey={captchaReset} action="sign-up" />
         <button type="submit" disabled={loading}
           className="w-full font-sans text-sm font-medium bg-teal text-white py-3 rounded-lg hover:opacity-90 transition-opacity cursor-pointer mt-2 disabled:opacity-60 disabled:cursor-not-allowed">
           {loading ? "Creating account..." : "Create my account"}

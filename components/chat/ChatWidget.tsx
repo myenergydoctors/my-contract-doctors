@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { claimChatDiscount } from "@/lib/discount-codes";
+import TurnstileWidget, { TURNSTILE_SITE_KEY } from "@/components/security/TurnstileWidget";
 
 type Action = { type: "recommend_product"; productId: string } | { type: "offer_pro_annual_discount" };
 type Message = { role: "user" | "assistant"; content: string; action?: Action | null; claimedCode?: string; choices?: string[]; choicesAnswered?: boolean };
@@ -35,6 +36,10 @@ export default function ChatWidget() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [discountOffered, setDiscountOffered] = useState(false);
+  // Bot check: one Turnstile solve earns a 30-minute pass cookie from /api/chat.
+  const [humanPassed, setHumanPassed] = useState(!TURNSTILE_SITE_KEY);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -62,10 +67,19 @@ export default function ChatWidget() {
         body: JSON.stringify({
           messages: next.map(m => ({ role: m.role, content: m.content })),
           discountAlreadyOffered: discountOffered,
+          ...(humanPassed ? {} : { turnstileToken }),
         }),
       });
       const data = await res.json();
+      if (!humanPassed) setTurnstileReset(n => n + 1); // tokens are single-use
+      if (res.status === 403 && data?.needsChallenge) {
+        setHumanPassed(false);
+        setTurnstileReset(n => n + 1);
+        setMessages(base);
+        setInput(trimmed);
+      }
       if (!res.ok) throw new Error(data?.error || "Chat error");
+      setHumanPassed(true);
       const assistantMsg: Message = {
         role: "assistant",
         content: data.message || "(no response)",
@@ -168,6 +182,7 @@ export default function ChatWidget() {
 
           {/* Composer */}
           <div className="border-t border-gray-200 p-3 bg-white flex-shrink-0">
+            {!humanPassed && <TurnstileWidget onToken={setTurnstileToken} resetKey={turnstileReset} action="chat" />}
             <form
               onSubmit={e => {
                 e.preventDefault();
