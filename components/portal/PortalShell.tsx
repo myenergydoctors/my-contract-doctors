@@ -43,18 +43,19 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
-  const [mode, setMode] = useState<DemoMode>("pro");
+  const [mode, setMode] = useState<DemoMode>("live");
   const [realUser, setRealUser] = useState<{ email: string | null; firstName: string; lastName: string; business: string; initials: string } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
   const supabase = createClient();
 
   useEffect(() => {
-    getProfile().then(p => setIsAdmin(!!p?.is_admin));
-  }, []);
-
-  useEffect(() => {
-    setMode(getDemoMode());
+    // The "View as" preview is admin-only; everyone else always sees live data.
+    getProfile().then(p => {
+      const admin = !!p?.is_admin;
+      setIsAdmin(admin);
+      setMode(admin ? getDemoMode() : "live");
+    });
   }, []);
 
   useEffect(() => {
@@ -202,8 +203,8 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           </div>
         </header>
 
-        {/* Demo notice — remove once real Supabase auth + DB are wired */}
-        <div className="bg-amber/10 border-b border-amber/30 px-5 md:px-8 py-2 flex items-center justify-between gap-3 text-xs flex-wrap">
+        {/* Admin-only preview switcher */}
+        {isAdmin && <div className="bg-amber/10 border-b border-amber/30 px-5 md:px-8 py-2 flex items-center justify-between gap-3 text-xs flex-wrap">
           <div className="flex items-center gap-2 min-w-0">
             <span className="font-sans text-[10px] font-semibold uppercase tracking-wider bg-amber text-white px-2 py-0.5 rounded flex-shrink-0">Preview</span>
             <span className="font-sans text-amber-700 truncate hidden sm:inline">View as:</span>
@@ -224,7 +225,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
               </button>
             ))}
           </div>
-        </div>
+        </div>}
 
         {/* Page content */}
         <main className="flex-1 px-5 md:px-8 py-6 md:py-10">

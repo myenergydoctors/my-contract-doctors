@@ -8,9 +8,19 @@ import { listNotifications, type NotificationForUI } from "./db/notifications";
 import { getProfile } from "./db/profiles";
 import type { Plan } from "./supabase/database.types";
 
+// Preview modes are an admin-only tool. A stored preview choice is ignored for
+// everyone else, so a customer can never switch their own account to "Pro".
 export function useDemoMode(): DemoMode {
   const [mode, setMode] = useState<DemoMode>("live");
-  useEffect(() => setMode(getDemoMode()), []);
+  useEffect(() => {
+    const stored = getDemoMode();
+    if (stored === "live") return;
+    let cancelled = false;
+    getProfile().then(p => {
+      if (!cancelled && p?.is_admin) setMode(stored);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   return mode;
 }
 

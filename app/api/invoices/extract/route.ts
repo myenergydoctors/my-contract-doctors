@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { listProductsServer } from "@/lib/db/products";
 import { listVendorsServer } from "@/lib/db/vendors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/security/rate-limit";
+import { isOwnStoragePath } from "@/lib/security/storage-path";
 import {
   DEFAULT_INVOICE_MODEL,
   EXTRACTION_MAX_TOKENS,
@@ -117,8 +118,7 @@ export async function POST(req: NextRequest) {
   }
 
   // 3) Security: path must be inside user's own folder
-  const expectedPrefix = `${user.id}/`;
-  if (!body.storage_path.startsWith(expectedPrefix)) {
+  if (!isOwnStoragePath(user.id, body.storage_path)) {
     return NextResponse.json({ error: "Forbidden: path does not match user." }, { status: 403 });
   }
   if (body.upload_session_id) {

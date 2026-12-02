@@ -5,6 +5,7 @@ import { quoteIsOnPage, validAgreementDate } from "@/lib/agreement-evidence";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, rateLimitResponse } from "@/lib/security/rate-limit";
+import { isOwnStoragePath } from "@/lib/security/storage-path";
 import { agreementAllowance, agreementAllowanceReached, isProAgreementPlan, startOfUtcQuarter } from "@/lib/agreement-access";
 import { agreementRiskScore, buildAgreementFindings, selectFreeAgreementFinding, type AgreementClauseInput, type AgreementFindingKind, type AgreementRisk } from "@/lib/agreement-recommendations";
 
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json() as RequestBody;
   const bucket = body.bucket || "invoices";
-  if (!body.storage_path || bucket !== "invoices" || !body.storage_path.startsWith(`${user.id}/`)) return NextResponse.json({ error: "Invalid agreement storage path." }, { status: 400 });
+  if (!body.storage_path || bucket !== "invoices" || !isOwnStoragePath(user.id, body.storage_path)) return NextResponse.json({ error: "Invalid agreement storage path." }, { status: 400 });
   if (body.upload_session_id !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.upload_session_id)) return NextResponse.json({ error: "Invalid phone upload session." }, { status: 400 });
 
   const admin = createAdminClient();
