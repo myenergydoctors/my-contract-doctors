@@ -3,6 +3,7 @@ import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildAgreementEmailTemplate, buildAgreementFindings, agreementRiskScore, selectFreeAgreementFinding, type AgreementFinding } from "@/lib/agreement-recommendations";
 import { isProAgreementPlan } from "@/lib/agreement-access";
+import { inactiveAccountResponse } from "@/lib/security/active-account";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   const supabase = await createServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  const inactive = await inactiveAccountResponse(supabase);
+  if (inactive) return inactive;
   const { id } = await context.params;
   const admin = createAdminClient();
   const { data: agreement, error } = await admin.from("agreement_analyses").select("*").eq("id", id).eq("user_id", user.id).maybeSingle();
@@ -48,6 +51,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const supabase = await createServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  const inactive = await inactiveAccountResponse(supabase);
+  if (inactive) return inactive;
   const body = await request.json() as { action?: string };
   if (body.action !== "confirm") return NextResponse.json({ error: "Invalid agreement action." }, { status: 400 });
   const { id } = await context.params;

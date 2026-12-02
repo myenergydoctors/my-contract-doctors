@@ -26,7 +26,10 @@ export const dynamic = "force-dynamic";
 async function authenticatedUserId(): Promise<string | null> {
   const supabase = await createServerClient();
   const { data: { user } } = await supabase.auth.getUser();
-  return user?.id ?? null;
+  if (!user) return null;
+  // Deactivated accounts are treated as signed out here.
+  const { data: active, error } = await supabase.rpc("account_is_active");
+  return !error && active === true ? user.id : null;
 }
 
 function errorResponse(error: unknown) {

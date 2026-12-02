@@ -8,6 +8,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/security/rate-limit";
 import { isOwnStoragePath } from "@/lib/security/storage-path";
 import { agreementAllowance, agreementAllowanceReached, isProAgreementPlan, startOfUtcQuarter } from "@/lib/agreement-access";
 import { agreementRiskScore, buildAgreementFindings, selectFreeAgreementFinding, type AgreementClauseInput, type AgreementFindingKind, type AgreementRisk } from "@/lib/agreement-recommendations";
+import { inactiveAccountResponse } from "@/lib/security/active-account";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -39,6 +40,8 @@ export async function POST(request: NextRequest) {
   const supabase = await createServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  const inactive = await inactiveAccountResponse(supabase);
+  if (inactive) return inactive;
   const limit = await checkRateLimit(request, { namespace: "agreement-extraction", identity: user.id, maxRequests: 6, windowSeconds: 3600 });
   if (!limit.allowed) return rateLimitResponse(limit);
 

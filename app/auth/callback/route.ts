@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { SITE } from "@/lib/site";
+import { safeRedirectPath } from "@/lib/security/safe-redirect";
 
 // Auth callback. Supabase redirects to /auth/callback?code=... after:
 //   - Email confirmation click (sign-up)
@@ -12,10 +13,7 @@ import { SITE } from "@/lib/site";
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
-  const requestedPath = searchParams.get("next");
-  const nextPath = requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
-    ? requestedPath
-    : "/dashboard";
+  const nextPath = safeRedirectPath(searchParams.get("next"), "/dashboard");
   const trustedOrigin = process.env.NODE_ENV === "development"
     ? request.nextUrl.origin
     : SITE.url;

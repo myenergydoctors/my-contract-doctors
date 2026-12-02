@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient as createServerClient } from "@/lib/supabase/server";
+import { requireAdminUser } from "@/lib/security/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isReplacementTrackingCategory, type ReplacementTrackingEligibility } from "@/lib/service-replacement-history";
 
@@ -8,7 +8,7 @@ import { isReplacementTrackingCategory, type ReplacementTrackingEligibility } fr
 // deterministically and never lets the AI overwrite them.
 //
 // Admin-only: vendor_products is shared reference data, so mapping is gated
-// by ADMIN_EMAILS (comma-separated env var) rather than row ownership.
+// by profiles.is_admin (requireAdminUser) rather than row ownership.
 
 type MapRequestBody = {
   vendor_product_id: string;
@@ -18,22 +18,9 @@ type MapRequestBody = {
   replacement_tracking_category?: string | null;
 };
 
-function isAdminEmail(email: string | undefined): boolean {
-  if (!email) return false;
-  const admins = (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map(e => e.trim().toLowerCase())
-    .filter(Boolean);
-  return admins.includes(email.toLowerCase());
-}
-
 export async function POST(req: NextRequest) {
-  const supabase = await createServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await requireAdminUser();
   if (!user) {
-    return NextResponse.json({ error: "Not signed in." }, { status: 401 });
-  }
-  if (!isAdminEmail(user.email)) {
     return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   }
 
@@ -50,7 +37,7 @@ export async function POST(req: NextRequest) {
       .select("mapping_source, catalog_status")
       .eq("id", body.vendor_product_id)
       .maybeSingle();
-    if (currentError) return NextResponse.json({ error: currentError.message }, { status: 500 });
+    if (currentError) return dbFailure("load current mapping", currentError);
     const importedIdentity = current?.mapping_source === "seed" && current?.catalog_status === "approved";
     Object.assign(update, {
       product_id: body.product_id ?? null,
@@ -72,7 +59,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Choose an approved replacement category." }, { status: 400 });
     }
     const { data: row, error: rowError } = await admin.from("vendor_products").select("catalog_status").eq("id", body.vendor_product_id).maybeSingle();
-    if (rowError) return NextResponse.json({ error: rowError.message }, { status: 500 });
+    if (rowError) return dbFailure("load vendor product", rowError);
     if ((row as { catalog_status?: string } | null)?.catalog_status !== "approved") {
       return NextResponse.json({ error: "Approve the catalog product before enabling replacement tracking." }, { status: 409 });
     }
@@ -92,8 +79,12 @@ export async function POST(req: NextRequest) {
     .update(update)
     .eq("id", body.vendor_product_id);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+  if (error) return dbFailure("update mapping", error);
   return NextResponse.json({ ok: true });
+}
+
+// Log the database detail server-side; never send it to the browser.
+function dbFailure(step: string, error: { message: string }) {
+  console.error(`[catalog/map] ${step} failed:`, error.message);
+  return NextResponse.json({ error: "Could not save the catalog change." }, { status: 500 });
 }

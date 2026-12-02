@@ -3,7 +3,7 @@
 // Lists every vendor SKU the extraction pipeline has encountered, unmapped
 // codes first (by how often they appear). Assigning a product here becomes a
 // permanent "manual" mapping that future extractions apply deterministically.
-// The map API is gated by ADMIN_EMAILS; this page is read-only for others.
+// The map API is admin-only (profiles.is_admin); this page is read-only for others.
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {

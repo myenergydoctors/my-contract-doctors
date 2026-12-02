@@ -5,15 +5,12 @@ import { Suspense, useState } from "react";
 import AuthShell from "@/components/auth/AuthShell";
 import AuthProviders from "@/components/auth/AuthProviders";
 import { createClient } from "@/lib/supabase/client";
-
-function safeRedirectPath(value: string | null): string {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : "/onboarding";
-}
+import { safeRedirectPath } from "@/lib/security/safe-redirect";
 
 function SignUpForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = safeRedirectPath(searchParams.get("redirect"));
+  const redirectTo = safeRedirectPath(searchParams.get("redirect"), "/onboarding");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [business, setBusiness] = useState("");

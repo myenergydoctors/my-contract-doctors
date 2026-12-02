@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { inactiveAccountResponse } from "@/lib/security/active-account";
 
 export const dynamic = "force-dynamic";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -9,6 +10,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const supabase = await createServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  const inactive = await inactiveAccountResponse(supabase);
+  if (inactive) return inactive;
   const { id } = await context.params;
   const admin = createAdminClient();
   const { data: agreement } = await admin.from("agreement_analyses").select("id,user_id,organization_id").eq("id", id).eq("user_id", user.id).maybeSingle();

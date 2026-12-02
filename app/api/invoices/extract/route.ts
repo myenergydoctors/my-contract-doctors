@@ -30,6 +30,7 @@ import {
   type VendorProduct,
 } from "@/lib/db/vendor-products";
 import { findApprovedVendorProduct } from "@/lib/vendor-product-matching";
+import { inactiveAccountResponse } from "@/lib/security/active-account";
 
 // Allow up to 300s for the extraction (Vercel Pro). Claude calls on large
 // PDFs can take a while.
@@ -79,6 +80,8 @@ export async function POST(req: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   }
+  const inactive = await inactiveAccountResponse(supabase);
+  if (inactive) return inactive;
   const admin = createAdminClient();
   const { data: profile } = await admin
     .from("profiles")

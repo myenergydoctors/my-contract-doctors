@@ -1,7 +1,6 @@
 import "server-only";
 
 import { randomInt } from "node:crypto";
-import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { DiscountCodeRow } from "@/lib/supabase/database.types";
 
@@ -10,18 +9,7 @@ import type { DiscountCodeRow } from "@/lib/supabase/database.types";
 // this is the only path in. Callers MUST verify identity/admin status
 // themselves before calling the admin-only functions below.
 
-export async function requireAdminUser(): Promise<{ id: string } | null> {
-  const supabase = await createServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("is_admin")
-    .eq("id", user.id)
-    .single();
-  if (!profile?.is_admin) return null;
-  return { id: user.id };
-}
+export { requireAdminUser } from "@/lib/security/require-admin";
 
 export async function listDiscountCodes(): Promise<DiscountCodeRow[]> {
   const admin = createAdminClient();

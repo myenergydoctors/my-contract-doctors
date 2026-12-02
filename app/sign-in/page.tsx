@@ -5,14 +5,12 @@ import { useState, Suspense } from "react";
 import AuthShell from "@/components/auth/AuthShell";
 import AuthProviders from "@/components/auth/AuthProviders";
 import { createClient } from "@/lib/supabase/client";
+import { safeRedirectPath } from "@/lib/security/safe-redirect";
 
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const requestedRedirect = searchParams.get("redirect");
-  const redirectTo = requestedRedirect?.startsWith("/") && !requestedRedirect.startsWith("//")
-    ? requestedRedirect
-    : "/dashboard";
+  const redirectTo = safeRedirectPath(searchParams.get("redirect"), "/dashboard");
   const errorParam = searchParams.get("error");
 
   const [email, setEmail] = useState("");

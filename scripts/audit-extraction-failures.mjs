@@ -56,7 +56,7 @@ for (const fault of ['none', 'multi_success', 'retry_success', 'primary_update',
   }, storage: { from: () => ({ download: async () => ({ data: new Blob([bytes], { type: 'application/pdf' }), error: null }) }) } };
   const stubs = {
     'next/server': { NextResponse: Response },
-    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'qa-owner' } } }) } }) },
+    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'qa-owner' } } }) }, rpc: async () => ({ data: true, error: null }) }) },
     '@/lib/supabase/admin': { createAdminClient: () => admin },
     '@/lib/security/rate-limit': { checkRateLimit: async () => ({ allowed: true }) },
     '@/lib/db/products': { listProductsServer: async () => [] },

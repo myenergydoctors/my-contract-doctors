@@ -32,7 +32,7 @@ test("confirmation profiles only confirmed lines and surfaces failed metadata wr
   }};
   const route = loadRoute('app/api/invoices/[id]/review/route.ts', {
     'next/server': { NextResponse: Response },
-    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'owner' } } }) } }) },
+    '@/lib/supabase/server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'owner' } } }) }, rpc: async () => ({ data: true, error: null }) }) },
     '@/lib/supabase/admin': { createAdminClient: () => admin },
     '@/lib/db/invoice-review-server': { InvoiceReviewError: ReviewError, confirmInvoiceReview: async () => ({ status: 'confirmed' }) },
     '@/lib/db/service-replacement-history-server': { ServiceReplacementError: class extends Error {} },

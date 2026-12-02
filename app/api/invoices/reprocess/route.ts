@@ -3,6 +3,7 @@ import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SITE } from "@/lib/site";
 import { checkRateLimit, rateLimitResponse } from "@/lib/security/rate-limit";
+import { inactiveAccountResponse } from "@/lib/security/active-account";
 
 // Re-runs extraction against an existing uploaded file using the current
 // prompt. The original rows are retained until the replacement succeeds, so
@@ -16,6 +17,8 @@ export async function POST(req: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });
   }
+  const inactive = await inactiveAccountResponse(supabase);
+  if (inactive) return inactive;
   const admin = createAdminClient();
 
   const limit = await checkRateLimit(req, {
