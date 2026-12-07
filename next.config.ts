@@ -18,7 +18,7 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["pdfjs-dist"],
+  serverExternalPackages: ["pdfjs-dist", "heic-decode", "libheif-js"],
   outputFileTracingIncludes: {
     "/api/analyze-agreement": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
   },

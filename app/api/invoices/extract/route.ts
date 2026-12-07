@@ -31,6 +31,8 @@ import {
 } from "@/lib/db/vendor-products";
 import { findApprovedVendorProduct } from "@/lib/vendor-product-matching";
 import { inactiveAccountResponse } from "@/lib/security/active-account";
+import { postAnthropicMessages } from "@/lib/anthropic-request";
+import { imageForClaude } from "@/lib/heic-image";
 
 // Allow up to 300s for the extraction (Vercel Pro). Claude calls on large
 // PDFs can take a while.
@@ -311,7 +313,6 @@ export async function POST(req: NextRequest) {
       throw new Error("Uploaded file has an invalid size.");
     }
     const arrayBuf = await fileBlob.arrayBuffer();
-    const base64 = Buffer.from(arrayBuf).toString("base64");
     const mediaType = fileBlob.type || guessMediaType(body.storage_path);
     if (!ALLOWED_MEDIA_TYPES.has(mediaType)) {
       throw new Error("Uploaded file type is not supported.");
@@ -322,6 +323,9 @@ export async function POST(req: NextRequest) {
     }).eq("id", documentUploadId);
     const isPdf = mediaType === "application/pdf";
     const physicalPageCount = isPdf ? (await PDFDocument.load(arrayBuf)).getPageCount() : 1;
+    // Images go by their real bytes, not the name: HEIC is converted to JPEG.
+    const image = isPdf ? null : await imageForClaude(new Uint8Array(arrayBuf));
+    const base64 = (image ? image.data : Buffer.from(arrayBuf)).toString("base64");
 
     // 6) Build the AI prompt with product + vendor taxonomy
     const [products, vendors] = await Promise.all([listProductsServer(), listVendorsServer()]);
@@ -332,29 +336,21 @@ export async function POST(req: NextRequest) {
 
     const fileBlock = isPdf
       ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: base64 } }
-      : { type: "image" as const, source: { type: "base64" as const, media_type: mediaType as "image/jpeg" | "image/png" | "image/webp" | "image/gif", data: base64 } };
+      : { type: "image" as const, source: { type: "base64" as const, media_type: image!.mediaType, data: base64 } };
 
     // 7) Call Claude
-    const aiRes = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: EXTRACTION_MAX_TOKENS, // compact schema plus headroom for unusually long multi-page invoices
-        system: systemPrompt,
-        messages: [{
-          role: "user",
-          content: [
-            fileBlock,
-            { type: "text", text: userPrompt },
-          ],
-        }],
-      }),
-    });
+    const aiRes = await postAnthropicMessages({
+      model: MODEL,
+      max_tokens: EXTRACTION_MAX_TOKENS, // compact schema plus headroom for unusually long multi-page invoices
+      system: systemPrompt,
+      messages: [{
+        role: "user",
+        content: [
+          fileBlock,
+          { type: "text", text: userPrompt },
+        ],
+      }],
+    }, { apiKey });
 
     const aiJson = await aiRes.json();
     if (!aiRes.ok) {
