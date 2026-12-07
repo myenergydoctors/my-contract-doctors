@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PDFDocument } from "pdf-lib";
+import { readPdfPageText } from "@/lib/pdf-text";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listProductsServer } from "@/lib/db/products";
@@ -323,6 +324,9 @@ export async function POST(req: NextRequest) {
     }).eq("id", documentUploadId);
     const isPdf = mediaType === "application/pdf";
     const physicalPageCount = isPdf ? (await PDFDocument.load(arrayBuf)).getPageCount() : 1;
+    // Independent text layer, used to check printed invoice numbers. A failed
+    // read only skips that check; it never blocks extraction.
+    const sourcePages = isPdf ? await readPdfPageText(new Uint8Array(arrayBuf)).catch(() => [] as string[]) : [];
     // Images go by their real bytes, not the name: HEIC is converted to JPEG.
     const image = isPdf ? null : await imageForClaude(new Uint8Array(arrayBuf));
     const base64 = (image ? image.data : Buffer.from(arrayBuf)).toString("base64");
@@ -376,7 +380,7 @@ export async function POST(req: NextRequest) {
     // 8) Parse JSON
     let parsed: AIResponse;
     try {
-      parsed = parseInvoiceExtractionText(text, physicalPageCount);
+      parsed = parseInvoiceExtractionText(text, physicalPageCount, sourcePages);
     } catch (validationError: unknown) {
       // Only log structure and parser state. Invoice text and extracted values
       // are intentionally excluded because production logs are not data storage.

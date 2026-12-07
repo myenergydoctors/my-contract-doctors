@@ -8,7 +8,7 @@ import {
   type DocumentClassification,
 } from "@/lib/document-classification";
 import { validateInvoicePageCoverage } from "@/lib/invoice-page-coverage";
-import { reconcileInvoice } from "@/lib/invoice-reconciliation";
+import { checkInvoiceNumbersAgainstText, reconcileInvoice } from "@/lib/invoice-reconciliation";
 import { hasInvalidOptionalNumber } from "@/lib/nullable-number-validation";
 
 // Keep the default pinned to an account-supported model while allowing an
@@ -384,10 +384,15 @@ Return strict JSON only.`;
 }
 
 /** Parse, normalize and validate model text exactly as production does. Throws on any defect. */
-export function parseInvoiceExtractionText(text: string, physicalPageCount: number): AIResponse {
+/**
+ * sourcePages: the PDF text layer per page (empty for images and scans). When
+ * given, printed invoice numbers are checked against it.
+ */
+export function parseInvoiceExtractionText(text: string, physicalPageCount: number, sourcePages: string[] = []): AIResponse {
   const cleaned = text.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
   const parsed = removeSummaryRows(normalizeDocumentClassification(JSON.parse(cleaned)) as AIResponse);
   validateAIResponse(parsed);
   validateInvoicePageCoverage(parsed, physicalPageCount);
-  return parsed.invoices ? { ...parsed, invoices: parsed.invoices.map(reconcileInvoice) } : parsed;
+  if (!parsed.invoices) return parsed;
+  return { ...parsed, invoices: checkInvoiceNumbersAgainstText(parsed.invoices.map(reconcileInvoice), sourcePages) };
 }

@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { loadRoute } from "../tests/helpers/load-route.mjs";
+import { readPdfPageText } from "../tests/helpers/pdf-text.mjs";
 
 const require = createRequire(import.meta.url);
 const { PDFDocument } = require("pdf-lib");
@@ -77,6 +78,7 @@ async function loadCatalog() {
 async function extract(file, catalog) {
   const bytes = readFileSync(file);
   const pages = (await PDFDocument.load(bytes)).getPageCount();
+  const sourcePages = await readPdfPageText(bytes);
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
@@ -97,7 +99,7 @@ async function extract(file, catalog) {
   if (json.stop_reason === "max_tokens") throw Object.assign(new Error("Hit max_tokens"), { costCents });
   const text = json.content?.[0]?.text || "";
   try {
-    return { response: extraction.parseInvoiceExtractionText(text, pages), pages, costCents, text };
+    return { response: extraction.parseInvoiceExtractionText(text, pages, sourcePages), pages, costCents, text };
   } catch (error) {
     throw Object.assign(new Error(`Parse/validation failed: ${error.message}`), { costCents, text });
   }

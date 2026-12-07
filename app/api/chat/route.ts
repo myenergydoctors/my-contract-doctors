@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { postAnthropicMessages } from "@/lib/anthropic-request";
 import { checkRateLimit, clientAddress, rateLimitResponse } from "@/lib/security/rate-limit";
 import {
   HUMAN_PASS_COOKIE,
@@ -130,20 +131,13 @@ export async function POST(req: NextRequest) {
       ? `${SYSTEM}\n\n# Discount state\n\nA discount has ALREADY been offered to this user in this conversation. Do NOT offer it again under any circumstances — including if the user asks. Instead, refer them to the code you already gave them or to /checkout/pro-annual.`
       : SYSTEM;
 
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
-        max_tokens: 600,
-        system: systemPrompt,
-        messages: messages.map(m => ({ role: m.role, content: m.content })),
-      }),
-    });
+    // A visitor is waiting, so retry a busy provider briefly rather than for long.
+    const response = await postAnthropicMessages({
+      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
+      max_tokens: 600,
+      system: systemPrompt,
+      messages: messages.map(m => ({ role: m.role, content: m.content })),
+    }, { apiKey, maxAttempts: 3, retryBudgetMs: 15_000, baseDelayMs: 1_000 });
 
     const data = await response.json();
     if (!response.ok) {

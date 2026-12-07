@@ -127,3 +127,41 @@ export function reconcileInvoice(invoice: AIInvoice): AIInvoice {
     ...(notes.length && { reconciliation_notes: [...(invoice.reconciliation_notes ?? []), ...notes] }),
   };
 }
+
+const alnum = (value: string) => value.replace(/[^a-z0-9]/gi, "").toUpperCase();
+const differsByOneCharacter = (a: string, b: string) => {
+  if (a.length !== b.length) return false;
+  let differences = 0;
+  for (let index = 0; index < a.length; index++) if (a[index] !== b[index] && ++differences > 1) return false;
+  return differences === 1;
+};
+
+/**
+ * Checks each invoice number against the PDF's own text layer (read
+ * independently of the model). A number found as printed is left alone.
+ * Anything else gets a note naming any number on the invoice's own pages that
+ * is one character away, so a reviewer can check the scan. It never rewrites
+ * the number: a scanned PDF's text layer is OCR and can be the one that is
+ * wrong (Invoices-1 prints 4156790865; its OCR layer says 4156290865).
+ * Scans with no text layer are skipped.
+ */
+export function checkInvoiceNumbersAgainstText(invoices: AIInvoice[], sourcePages: string[]): AIInvoice[] {
+  const allText = sourcePages.join(" ");
+  if (!/\d/.test(allText)) return invoices;
+  const tokensOf = (text: string) => new Set((text.match(/[A-Za-z0-9][A-Za-z0-9-]*/g) ?? []).map(alnum).filter(token => token.length >= 4));
+  const everyToken = tokensOf(allText);
+  const otherNumbers = new Set(invoices.map(invoice => alnum(invoice.invoice_number ?? "")).filter(Boolean));
+
+  return invoices.map(invoice => {
+    const printed = alnum(invoice.invoice_number ?? "");
+    if (printed.length < 4 || everyToken.has(printed)) return invoice;
+    const start = invoice.source_page_start ?? null, end = invoice.source_page_end ?? start;
+    const rangeKnown = start != null && end != null && start >= 1 && end >= start && end <= sourcePages.length;
+    const ownTokens = rangeKnown ? tokensOf(sourcePages.slice(start - 1, end).join(" ")) : new Set<string>();
+    const candidates = [...ownTokens].filter(token => !otherNumbers.has(token) && differsByOneCharacter(token, printed));
+    return {
+      ...invoice,
+      reconciliation_notes: [...(invoice.reconciliation_notes ?? []), `invoice_number ${invoice.invoice_number} is not in the PDF text layer${candidates.length ? ` (close match${candidates.length > 1 ? "es" : ""}: ${candidates.join(", ")})` : ""}; check it against the document.`],
+    };
+  });
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 // @ts-expect-error Node's type-stripping test runner requires the extension.
-import { lineMathMismatch, normalizeServiceZip, reconcileInvoice } from "../lib/invoice-reconciliation.ts";
+import { checkInvoiceNumbersAgainstText, lineMathMismatch, normalizeServiceZip, reconcileInvoice } from "../lib/invoice-reconciliation.ts";
 
 // Cintas 4156790865: rows 272.25 + service charge 11.96 = 284.21, tax 1.48, total 285.69.
 const rows = () => [
@@ -64,4 +64,34 @@ test("marks a row whose quantity x rate misses its total for review", () => {
   assert.equal(result.line_items[0].extraction_confidence, 0.5);
   assert.match(result.line_items[0].review_notes[0], /does not equal/);
   assert.equal(result.line_items[0].unit_rate, 0.99);
+});
+
+test("flags invoice numbers missing from the PDF text layer without rewriting them", () => {
+  const pages = ["CINTAS INVOICE 4156790865 DATE 07/21/23", "INVOICE 4156790866 PAGE 2", ""];
+  const [fixed, sibling] = checkInvoiceNumbersAgainstText([
+    { invoice_number: "4156290865", source_page_start: 1, source_page_end: 1 },
+    { invoice_number: "4156790866", source_page_start: 2, source_page_end: 2 },
+  ], pages);
+  const [found] = checkInvoiceNumbersAgainstText([{ invoice_number: "4156790865", source_page_start: 1, source_page_end: 1 }], pages);
+  // OCR text layers can be the wrong side, so the number is flagged, never changed.
+  assert.equal(fixed.invoice_number, "4156290865");
+  assert.match(fixed.reconciliation_notes[0], /4156290865 is not in the PDF text layer \(close match: 4156790865\)/);
+  assert.equal(sibling.reconciliation_notes, undefined);
+  assert.equal(found.reconciliation_notes, undefined);
+});
+
+test("never suggests another invoice in the file, and skips scans with no text", () => {
+  const pages = ["INVOICE 4156790866"];
+  // 4156790867 is one digit from 4156790866, but that is the other invoice in the file.
+  const [a] = checkInvoiceNumbersAgainstText([
+    { invoice_number: "4156790867", source_page_start: 1, source_page_end: 1 },
+    { invoice_number: "4156790866", source_page_start: 1, source_page_end: 1 },
+  ], pages);
+  assert.equal(a.invoice_number, "4156790867");
+  assert.match(a.reconciliation_notes[0], /not in the PDF text layer/);
+  const [b] = checkInvoiceNumbersAgainstText([{ invoice_number: "4156290865" }], ["INVOICE 4156790865"]);
+  assert.equal(b.invoice_number, "4156290865");
+  assert.match(b.reconciliation_notes[0], /check it against the document/);
+  const scan = [{ invoice_number: "4156290865", source_page_start: 1, source_page_end: 1 }];
+  assert.deepEqual(checkInvoiceNumbersAgainstText(scan, [" "]), scan);
 });
