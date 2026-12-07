@@ -37,9 +37,25 @@ Extract material obligations, especially automatic renewal/non-renewal notice, p
 /** Parses the model's text (with or without ``` fences) and checks page coverage. Throws on anything unsafe. */
 export function parseAgreementResponseText(text: string, pageCount: number): AIAgreementResult {
   const raw = String(text || "").replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
-  const parsed = JSON.parse(raw) as AIAgreementResult;
+  let parsed: AIAgreementResult;
+  try {
+    parsed = JSON.parse(raw) as AIAgreementResult;
+  } catch (error) {
+    // Contracts quote "defined terms" in double quotes, and the model sometimes
+    // copies them unescaped. Repair those and try once more; else report the original error.
+    try { parsed = JSON.parse(escapeInnerQuotes(raw)) as AIAgreementResult; } catch { throw error; }
+  }
   validateAgreementResult(parsed, pageCount);
   return parsed;
+}
+
+/** Escapes stray double quotes inside one-line `"key": "value",` string properties. */
+export function escapeInnerQuotes(raw: string): string {
+  return raw.split("\n").map(line => {
+    const match = line.match(/^(\s*"[A-Za-z_]+"\s*:\s*")(.*)("\s*,?\s*)$/);
+    if (!match) return line;
+    return match[1] + match[2].replace(/\\"/g, "\u0000").replace(/"/g, '\\"').replace(/\u0000/g, '\\"') + match[3];
+  }).join("\n");
 }
 
 export function validateAgreementResult(result: AIAgreementResult, pageCount: number) {
