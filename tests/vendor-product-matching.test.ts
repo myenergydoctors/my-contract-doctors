@@ -73,6 +73,8 @@ test("a new size of an approved code keeps the code's product, only when every a
     product({ id: "c", vendor_item_code: "X396", display_name: "candidate", product_id: "shirt-mechanic", catalog_status: "candidate" }),
   ];
   assert.equal(approvedProductForCode(rows, vendorSlugs, "cintas-id", "X396"), "shirt-buttondown");
+  const withImport = [...rows, product({ id: "seed", vendor_item_code: "396", display_name: "CARHARTT RIPSTP SHRT" })];
+  assert.equal(approvedProductForCode(withImport, vendorSlugs, "cintas-id", "X396"), "shirt-buttondown");
   assert.equal(approvedProductForCode(rows, vendorSlugs, "cintas-id", "396"), "shirt-buttondown");
   assert.equal(approvedProductForCode(rows, vendorSlugs, "cintas-id", "X999"), null);
   assert.equal(approvedProductForCode(rows, vendorSlugs, "cintas-id", null), null);

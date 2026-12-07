@@ -78,7 +78,8 @@ export function findApprovedVendorProduct<T extends MatchableVendorProduct>(
 /**
  * The product a vendor code always means: when every approved row with this
  * code maps to the same product (sizes and colors of one garment), a new size
- * gets that product too. Null if no approved row has the code or they disagree.
+ * gets that product too. Rows with no product yet (price-list imports) don't
+ * count. Null if no approved row has a product for the code, or they disagree.
  */
 export function approvedProductForCode<T extends MatchableVendorProduct & { product_id: string | null }>(
   catalog: readonly T[],
@@ -91,8 +92,9 @@ export function approvedProductForCode<T extends MatchableVendorProduct & { prod
   const code = canonicalVendorItemCode(itemCode, vendorSlug);
   const products = new Set(catalog
     .filter(row => row.vendor_id === vendorId && row.catalog_status === "approved" && row.vendor_item_code && canonicalVendorItemCode(row.vendor_item_code, vendorSlug) === code)
-    .map(row => row.product_id));
+    .map(row => row.product_id)
+    .filter((productId): productId is string => Boolean(productId)));
   if (products.size !== 1) return null;
   const [productId] = products;
-  return productId ?? null;
+  return productId;
 }
