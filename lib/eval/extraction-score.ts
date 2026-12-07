@@ -10,7 +10,8 @@ export type KeyLine = {
   quantity?: number | null;
   unit_price_cents?: number | null;
   line_total_cents?: number | null;
-  product_slug?: string | null;
+  /** A list means any of these is right (a garment that fits two categories). */
+  product_slug?: string | string[] | null;
   source_page?: number | null;
 };
 
@@ -66,6 +67,7 @@ const normCode = (v: unknown) => (typeof v === "string" ? v.replace(/[^a-z0-9]/g
 
 function same(field: string, expected: unknown, actual: unknown): boolean {
   expected = expected ?? null; actual = actual ?? null; // absent and null both mean "not on the invoice"
+  if (Array.isArray(expected)) return expected.some(option => same(field, option, actual));
   if (field === "invoice_number" || field === "vendor_item_code") return normCode(expected) === normCode(actual);
   if (field === "quantity" && typeof expected === "number" && typeof actual === "number") return Math.abs(expected - actual) < 1e-6;
   return norm(expected) === norm(actual);

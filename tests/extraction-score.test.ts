@@ -76,3 +76,13 @@ test("failed documents pull the run average down", () => {
   assert.equal(summarize([s], 1).meanOverall, 0.5);
   assert.equal(summarize([], 2).meanOverall, 0);
 });
+
+test("a key may list more than one acceptable product category", () => {
+  const either = structuredClone(key);
+  either.invoices[0].lines[0].product_slug = ["shirt-buttondown", "shirt-mechanic"];
+  const got = structuredClone(perfect);
+  (got.invoices[0].line_items[0] as { product_slug?: string }).product_slug = "shirt-mechanic";
+  assert.equal(scoreDocument(either, got as never).overall, 1);
+  (got.invoices[0].line_items[0] as { product_slug?: string }).product_slug = "shirt-polo";
+  assert.ok(scoreDocument(either, got as never).overall < 1);
+});

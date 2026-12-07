@@ -30,7 +30,7 @@ import {
   vendorProductSourceKey,
   type VendorProduct,
 } from "@/lib/db/vendor-products";
-import { findApprovedVendorProduct } from "@/lib/vendor-product-matching";
+import { approvedProductForCode, findApprovedVendorProduct } from "@/lib/vendor-product-matching";
 import { inactiveAccountResponse } from "@/lib/security/active-account";
 import { postAnthropicMessages } from "@/lib/anthropic-request";
 import { imageForClaude } from "@/lib/heic-image";
@@ -639,7 +639,11 @@ export async function POST(req: NextRequest) {
             vendorProductId = known.id;
             if (known.product_id && lt === "charge") productId = known.product_id;
             seenCatalogCounts.set(known.id, (seenCatalogCounts.get(known.id) || 0) + 1);
-          } else if (!newCatalogRows.has(key)) {
+          } else {
+            // A new size or color of a garment whose code is already approved keeps that code's product.
+            if (lt === "charge") productId = approvedProductForCode(catalog, vendorSlugById, lineVendorId, itemCode);
+          }
+          if (!known && !newCatalogRows.has(key)) {
             newCatalogRows.set(key, {
               vendor_id: lineVendorId,
               vendor_item_code: itemCode,
@@ -700,7 +704,7 @@ export async function POST(req: NextRequest) {
           confirmed_line_total_cents: li.line_total_cents ?? null,
           confirmed_billing_frequency: li.billing_frequency ?? null,
           confirmed_line_type: lt,
-          mapping_source: vendorProductId ? "vendor_code" : (productId ? "ai" : null),
+          mapping_source: vendorProductId || productId ? "vendor_code" : null,
           review_status: vendorProductId ? "system_matched" : "needs_review",
           review_severity: reviewSeverity,
           identification_status: vendorProductId ? "matched" : "unclassified",

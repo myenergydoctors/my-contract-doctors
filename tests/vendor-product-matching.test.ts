@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 // @ts-expect-error Node's type-stripping runner requires the explicit extension.
-import { canonicalVendorItemCode, findApprovedVendorProduct } from "../lib/vendor-product-matching.ts";
+import { approvedProductForCode, canonicalVendorItemCode, findApprovedVendorProduct } from "../lib/vendor-product-matching.ts";
 import type { VendorProduct } from "../lib/db/vendor-products";
 
 const vendorSlugs = new Map([["cintas-id", "cintas"]]);
@@ -64,4 +64,19 @@ test("no-code rows require one exact description", () => {
   const row = product({ id: "fee", vendor_item_code: null, display_name: "SERVICE CHARGE" });
   assert.equal(findApprovedVendorProduct([row], vendorSlugs, "cintas-id", null, "Service charge")?.id, "fee");
   assert.equal(findApprovedVendorProduct([row], vendorSlugs, "cintas-id", null, "General fee"), null);
+});
+
+test("a new size of an approved code keeps the code's product, only when every approved row agrees", () => {
+  const rows = [
+    product({ id: "m", vendor_item_code: "X396", display_name: "WRSHRT/CRHT/RIPSTOP/GREY/LS-00MLS", product_id: "shirt-buttondown" }),
+    product({ id: "l", vendor_item_code: "X396", display_name: "WRSHRT/CRHT/RIPSTOP/GREY/LS-00LLS", product_id: "shirt-buttondown" }),
+    product({ id: "c", vendor_item_code: "X396", display_name: "candidate", product_id: "shirt-mechanic", catalog_status: "candidate" }),
+  ];
+  assert.equal(approvedProductForCode(rows, vendorSlugs, "cintas-id", "X396"), "shirt-buttondown");
+  assert.equal(approvedProductForCode(rows, vendorSlugs, "cintas-id", "396"), "shirt-buttondown");
+  assert.equal(approvedProductForCode(rows, vendorSlugs, "cintas-id", "X999"), null);
+  assert.equal(approvedProductForCode(rows, vendorSlugs, "cintas-id", null), null);
+  assert.equal(approvedProductForCode(rows, vendorSlugs, "other-id", "X396"), null);
+  const split = [...rows, product({ id: "x", vendor_item_code: "X396", display_name: "OTHER", product_id: "shirt-mechanic" })];
+  assert.equal(approvedProductForCode(split, vendorSlugs, "cintas-id", "X396"), null);
 });
