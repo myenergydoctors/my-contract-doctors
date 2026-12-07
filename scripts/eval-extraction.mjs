@@ -146,6 +146,9 @@ async function main() {
       scores.push({ ...s, costCents, seconds: Math.round((Date.now() - started) / 1000) });
       console.log(`  ${pct(s.overall).padStart(6)}  ${f}  lines F1 ${pct(s.lineF1)}, header ${pct(s.headerAccuracy)}, line fields ${pct(s.lineFieldAccuracy)}`);
       for (const inv of s.invoices) for (const m of inv.mismatches.slice(0, 8)) console.log(`           - ${m}`);
+      for (const inv of response.invoices ?? []) {
+        for (const note of inv.reconciliation_notes ?? []) console.log(`           ~ ${inv.invoice_number}: ${note}`);
+      }
     } catch (error) {
       totalCost += error.costCents || 0;
       failures.push({ file: f, error: error.message });

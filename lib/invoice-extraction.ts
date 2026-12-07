@@ -8,6 +8,7 @@ import {
   type DocumentClassification,
 } from "@/lib/document-classification";
 import { validateInvoicePageCoverage } from "@/lib/invoice-page-coverage";
+import { reconcileInvoice } from "@/lib/invoice-reconciliation";
 import { hasInvalidOptionalNumber } from "@/lib/nullable-number-validation";
 
 // Keep the default pinned to an account-supported model while allowing an
@@ -41,6 +42,8 @@ export type AILineItem = {
   flag_severity?: "high" | "medium" | "low";
   suggested_action?: string;
   estimated_savings_cents?: number;
+  /** Added by reconcileInvoice, not by the model. */
+  review_notes?: string[];
 };
 
 export type AIInvoice = {
@@ -66,6 +69,8 @@ export type AIInvoice = {
 
   top_finding?: string;
   potential_annual_savings_cents?: number;
+  /** Added by reconcileInvoice, not by the model. */
+  reconciliation_notes?: string[];
 };
 
 export type AIResponse = DocumentClassification & {
@@ -384,5 +389,5 @@ export function parseInvoiceExtractionText(text: string, physicalPageCount: numb
   const parsed = removeSummaryRows(normalizeDocumentClassification(JSON.parse(cleaned)) as AIResponse);
   validateAIResponse(parsed);
   validateInvoicePageCoverage(parsed, physicalPageCount);
-  return parsed;
+  return parsed.invoices ? { ...parsed, invoices: parsed.invoices.map(reconcileInvoice) } : parsed;
 }

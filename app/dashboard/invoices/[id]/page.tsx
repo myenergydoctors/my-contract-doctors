@@ -19,7 +19,7 @@ import {
 } from "@/lib/invoice-recommendations";
 import { useEffectivePlan } from "@/lib/use-effective-plan";
 
-const BENCHMARK_MIN_SAMPLE = 5;
+import { BENCHMARK_MIN_SAMPLE } from "@/lib/pricing-benchmark";
 
 const LINE_TYPE_LABEL: Record<LineType, string> = {
   charge: "Current-period charges",

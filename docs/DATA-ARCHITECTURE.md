@@ -450,6 +450,12 @@ the current bill total but initially record them as excluded from product
 substitution with a `benchmark_only_service_fee` reason. They may still be
 benchmarked separately by vendor, region, frequency, absolute amount, and share
 of current-period charges once the de-identified sample threshold is met.
+
+Price benchmarks (`lib/pricing-benchmark.ts`) treat a $0 row as "not charged",
+never as a price. Customers who are never charged for an item count toward a
+separate free rate ("15% get it waived"); the average and median cover paying
+customers only. Each customer counts once, using the median of their paid
+prices, and nothing is published below `BENCHMARK_MIN_SAMPLE` customers.
 The review presentation keeps ordinary product and service rows in source order
 and places flat service charges last; raw source-page and row provenance remain
 unchanged for auditing.
